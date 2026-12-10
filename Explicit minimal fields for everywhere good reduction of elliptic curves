@@ -1,0 +1,213 @@
+// Explicit minimal fields for everywhere good reduction of elliptic curves.
+// Calculations checked in Magma V2.30-1.
+// For the online calculator, submit the common definitions and one block.
+// In Block 4, the calculator can run one curve at a time after the procedure.
+// The tests of everywhere good reduction use the absolute norm of the conductor.
+
+// COMMON
+P<x> := PolynomialRing(Rationals());
+check := procedure(E,K,n,c,label)
+    norm := Integers()!Norm(Conductor(BaseChange(E,K)));
+    print label, Degree(K), norm;
+    assert Degree(K) eq n and norm eq c;
+end procedure;
+slope := function(E)
+    c4,c6 := Explode(cInvariants(E));
+    return x^8-3*c4*x^4/8-c6*x^2/8-3*c4^2/256;
+end function;
+familyE := function(u)
+    z := u+1728;
+    a := 1-z^3*u;
+    b := 1-3*z^3*u+2*z^4*u^2;
+    assert a mod 48 eq 0 and b mod 1728 eq 0;
+    return EllipticCurve([1,0,0,a div 48,b div 1728]);
+end function;
+familyFH := function(u,w)
+    a := 1-u*w^3;
+    b := 1-3*u*w^3+2*u^2*w^4;
+    assert a mod 3 eq 0 and b mod 27 eq 0;
+    return EllipticCurve([0,1,0,a div 3,b div 27]);
+end function;
+
+familyG := function(t)
+    z := 81*t; u := z-1728;
+    A := u*z^3; B := u^2*z^4;
+    a := 27*(1-A); b := 27*(1-3*A+2*B);
+    assert a mod 16 eq 0 and b mod 64 eq 0;
+    return EllipticCurve([3,0,0,a div 16,b div 64]);
+end function;
+
+// BLOCK 1. Integral family models.
+for u in [1,5,25,-1727,-215,7] do
+    z := u+1728;
+    E := familyE(u);
+    assert cInvariants(E) eq [z^3*u,-z^4*u^2] and Discriminant(E) eq z^8*u^3;
+    for shift in [216,54] do
+        w := u+shift;
+        A := familyFH(u,w);
+        assert cInvariants(A) eq [16*u*w^3,-64*u^2*w^4];
+        assert Discriminant(A) eq 2^12*shift*u^3*w^8/1728;
+    end for;
+    G := familyG(u);
+    z := 81*u; v := z-1728;
+    assert cInvariants(G) eq [3^4*v*z^3,-3^6*v^2*z^4];
+    assert Discriminant(G) eq 3^12*v^3*z^8 and Valuation(Discriminant(G),3) eq 53;
+end for;
+
+// BLOCK 2. Minimal fields and the first negative example.
+E1 := familyE(1);
+check(E1,NumberField(x^3-1729),3,1,"E1");
+check(QuadraticTwist(E1,-1),NumberField(x^6+1729^2),6,1,"twist E1");
+check(familyFH(-215,1),NumberField(x^8+1290*x^4+369800*x^2-138675),8,1,"F-215");
+check(EllipticCurve("27a1"),AbsoluteField(NumberField([x^3-2,x^4-3])),12,1,"27a1");
+E := EllipticCurve([0,0,0,0,5]);
+assert IsIsomorphic(E,EllipticCurve("2700l1"));
+ldata := [LocalInformation(E,p) : p in [2,3,5]];
+assert [d[3] : d in ldata] eq [2,3,2];
+assert [Sprint(d[5]) : d in ldata] eq ["IV","II","II"];
+c := (Valuation(Discriminant(E),3) div 2)+1;
+assert c eq 2 and (-130-320) mod 3^c eq 0;
+assert (-130+2) mod 4 eq 0 and (-130+5) mod 25 eq 0;
+check(E,AbsoluteField(NumberField([x^3-130,x^4-75])),12,1,"cubic");
+check(E,AbsoluteField(NumberField([x^3-5,x^4-675])),12,64,"bad above 2");
+G := MinimalModel(familyG(1));
+g := Factorization(DivisionPolynomial(G,2))[1][1];
+C := OptimizedRepresentation(NumberField(g));
+K := AbsoluteField(NumberField([DefiningPolynomial(C),x^4-1647]));
+check(G,OptimizedRepresentation(K),12,1,"G1");
+A := EllipticCurve("256a1");
+assert slope(A) eq (x^4-4*x^2+6)*(x^4+4*x^2-50);
+for g in [x^4-4*x^2+6,x^4+4*x^2-50] do
+    check(A,NumberField(g),4,1,"256a1");
+end for;
+
+// BLOCK 3. Precision for the octic in the introduction.
+E := EllipticCurve([0,0,0,645,-92450]);
+s := slope(E);
+assert Valuation(Discriminant(s),2) eq 44;
+B := s; vals := [];
+for k in [1..8] do
+    B := Derivative(B)/k;
+    Append(~vals,Valuation(Resultant(s,B),2));
+end for;
+assert vals eq [44,36,40,26,24,16,24,0];
+h := vals[1]/8;
+r := Max([(h-vals[k]/8)/(k-1) : k in [2..8]]);
+assert r eq 1 and Floor(h+r)+1 eq 7;
+f := x^8+11610*x^4+5160*x^2-4515;
+assert &and[(Integers()!c) mod 128 eq 0 : c in Coefficients(f-s)];
+for p in [3,5,43] do
+    assert Valuation(Coefficient(f,0),p) eq 1;
+    assert &and[(Integers()!Coefficient(f,k)) mod p eq 0 : k in [0..7]];
+end for;
+check(E,NumberField(f),8,1,"octic");
+K := NumberField(s);
+check(E,K,8,81,"bad above 3");
+O := MaximalOrder(K);
+fac := Factorization(Conductor(BaseChange(E,K)));
+bad := {pair[1] : pair in fac};
+assert #fac eq 2 and &and[pair[2] eq 2 : pair in fac];
+dec := Decomposition(O,3);
+assert #dec eq 5 and Sort([pair[2] : pair in dec]) eq [1,1,2,2,2];
+assert &and[Norm(pair[1]) eq 3 and ((pair[1] in bad) eq (pair[2] eq 1)) : pair in dec];
+
+// BLOCK 4. Ramification under quadratic base change.
+test := procedure(A,delta,expected)
+    for ff in Factorization(slope(A)) do
+        g:=ff[1]; K:=NumberField(g);
+        es:=[q[2] : q in Decomposition(pMaximalOrder(EquationOrder(K),2),2)];
+        assert Seqset(es) eq {expected};
+        for d in [-1,3,-5,5,2,-2,6,-6] do
+            same := d eq 5 or (delta eq -1 and d in [-1,3,-5]) or
+                (delta eq 2 and d in [2,-6]) or (delta eq -2 and d in [-2,6]);
+            if #Roots(ChangeRing(x^2-d,K)) gt 0 then
+                assert same;
+            else
+                L := AbsoluteField(NumberField([g,x^2-d]));
+                ee := [q[2] : q in Decomposition(pMaximalOrder(EquationOrder(L),2),2)];
+                assert Seqset(ee) eq {same select expected else 2*expected};
+            end if;
+        end for;
+    end for;
+end procedure;
+test(familyFH(-215,1),-1,8);
+test(familyFH(1,55),0,8);
+test(EllipticCurve([0,1,0,9,53]),2,4);
+for lab in ["96a1","288a1","256c1"] do test(EllipticCurve(lab),-1,8); end for;
+for lab in ["648b1","3456a1"] do test(EllipticCurve(lab),0,8); end for;
+for lab in ["768b1","768h1"] do test(EllipticCurve(lab),2,4); end for;
+for lab in ["256a1","256d1"] do test(EllipticCurve(lab),-2,4); end for;
+
+// BLOCK 5. Principal series quartics, E64, and the five projective fields.
+// The LMFDB defining equations for 2.4.11.1 and 2.4.11.2 are used here.
+Q2 := pAdicField(2,100);
+for lab in ["768b1","768h1","256a1","256d1"] do
+    fac := Factorization(ChangeRing(slope(EllipticCurve(lab)),Q2));
+    degs := Sort([Degree(g[1]) : g in fac]);
+    assert degs eq (lab in ["768b1","768h1"] select [8] else [4,4]);
+    print lab, degs;
+end for;
+R<t> := PolynomialRing(Q2);
+F<u> := ext<Q2 | t^4-4*t^2+2>;
+RF := PolynomialRing(F);
+assert #Roots(RF!(t^4+8*t^3+4*t^2+2)) eq 4;
+assert #Roots(RF!(t^4+4*t^2+2)) eq 0;
+E64:=EllipticCurve([0,1,0,9,53]);
+assert IsIsomorphic(E64,EllipticCurve("43264l1"));
+assert jInvariant(E64) eq 64 and Discriminant(E64) eq -2^9*13^3;
+assert Conductor(E64) eq 2^8*13^2;
+check(E64,NumberField(x^4+104*x^2+2600),4,1,"E64");
+curves := [EllipticCurve("768b1"),EllipticCurve("768h1"),E64];
+quartics := [x^4-4*x^2+2,x^4+4*x^2+2];
+expected := [[0,4],[4,0],[0,4]];
+for i in [1..3] do
+    for j in [1..2] do
+        K := NumberField(quartics[j]);
+        fac := Factorization(Conductor(BaseChange(curves[i],K)));
+        localdata := Sort([<Integers()!Minimum(t[1]),t[2]> : t in fac]);
+        target := i eq 3 select [<13,2>] else [<3,1>];
+        if expected[i][j] ne 0 then Append(~target,<2,expected[i][j]>); end if;
+        assert localdata eq Sort(target);
+        print aInvariants(curves[i]), quartics[j], localdata;
+    end for;
+end for;
+labs := ["96a1","288a1","256c1","648b1","3456a1"];
+qs := [3*x^4+4*x^3-12*x^2-4,x^4+6*x^2-3,3*x^4+12*x^2-4,x^4-6*x^2-4*x-3,x^4+6*x^2+8*x-3];
+for i in [1..5] do
+    q := P!DivisionPolynomial(EllipticCurve(labs[i]),3);
+    assert q/LeadingCoefficient(q) eq qs[i]/LeadingCoefficient(qs[i]);
+end for;
+
+// BLOCK 6. Further fields for E_u.
+check(familyE(-1727),NumberField(x^4-1727),4,1,"E-1727");
+check(familyE(25),AbsoluteField(NumberField([x^2-5,x^3-1753])),6,1,"E25");
+check(familyE(5),AbsoluteField(NumberField([x^4-5,x^3-1733])),12,1,"E5");
+
+// BLOCK 7. Degree 24.
+H := familyFH(1,55);
+C := OptimizedRepresentation(NumberField(slope(H)));
+K := AbsoluteField(NumberField(PolynomialRing(C)![C!-110,0,0,1]));
+check(H,OptimizedRepresentation(K),24,1,"H1");
+
+// BLOCK 8. The coefficient congruences in Theorem A and the cubic family in Theorem C.
+f := x^6-5978882*x^3+501410;
+assert &and[(Integers()!a) mod 16 eq 0 : a in Coefficients(f-(x^6-2*x^3+2))];
+for p in [7,13,19] do
+    assert &and[(Integers()!a) mod (p^2) eq 0 : a in Coefficients(f-(x^6-p))];
+end for;
+check(QuadraticTwist(familyE(1),-1),NumberField(f),6,1,"wild precision");
+for t in [1,1729] do
+    z := t^2+1728;
+    A := z^3; B := t*z^4;
+    assert (1-A) mod 48 eq 0 and (1-3*A+2*B) mod 1728 eq 0;
+    E := EllipticCurve([1,0,0,(1-A) div 48,(1-3*A+2*B) div 1728]);
+    assert Discriminant(E) eq z^8 and jInvariant(E) eq z;
+    f := x^3-3*z*x-2*t*z;
+    assert IsIrreducible(f) and Discriminant(f) eq (432*z)^2;
+    C := OptimizedRepresentation(NumberField(f));
+    check(E,C,3,1,"cyclic cubic");
+    r := 5;
+    assert z mod r ne 0;
+    L := AbsoluteField(NumberField([DefiningPolynomial(C),x^2-r]));
+    check(QuadraticTwist(E,r),OptimizedRepresentation(L),6,1,"cyclic sextic");
+end for;
